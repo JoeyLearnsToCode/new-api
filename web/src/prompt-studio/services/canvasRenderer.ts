@@ -15,6 +15,7 @@ import {
   calculateTreeLayout,
   type VersionTreeNode,
 } from '@/prompt-studio/utils/tree';
+import { truncateWithEllipsis } from '@/prompt-studio/utils/text';
 
 export interface CanvasNode {
   id: string;
@@ -302,6 +303,8 @@ export class CanvasRenderer {
     const { ctx } = this;
     const isSelected = node.id === this.selectedNodeId;
     const hover = this.hoverProgress.get(node.id) ?? 0;
+    // 读取当前 ctx.font 下的像素宽度；版本名与正文各自设置字体后再调用
+    const measure = (s: string) => ctx.measureText(s).width;
 
     // hover 抬升：1.5px 的位移 + 阴影加深，够看出"这是个可点的东西"就够了
     ctx.save();
@@ -356,9 +359,11 @@ export class CanvasRenderer {
       ctx.font = 'bold 14px sans-serif';
       ctx.textBaseline = 'top';
 
+      // 按像素宽度截断，避免中文等宽字符超出节点宽度
+      const nameMaxWidth = node.width - 24; // 左右各 12px 内边距
       const displayName =
-        node.version.name.length > 20
-          ? node.version.name.substring(0, 20) + '...'
+        measure(node.version.name) > nameMaxWidth
+          ? truncateWithEllipsis(node.version.name, nameMaxWidth, measure)
           : node.version.name;
 
       ctx.fillText(displayName, node.x + 12, currentY);
@@ -424,14 +429,11 @@ export class CanvasRenderer {
 
             // 如果是最后一行且还有更多内容，添加省略号
             if (j === linesToShow - 1 && wrappedLines.length > linesToShow) {
-              let truncatedText = displayText;
-              while (
-                ctx.measureText(truncatedText + '...').width > maxWidth &&
-                truncatedText.length > 0
-              ) {
-                truncatedText = truncatedText.slice(0, -1);
-              }
-              displayText = truncatedText + '...';
+              displayText = truncateWithEllipsis(
+                displayText,
+                maxWidth,
+                measure,
+              );
             }
 
             ctx.fillText(
@@ -443,15 +445,8 @@ export class CanvasRenderer {
           }
         } else {
           // 其他情况，截断并添加省略号
-          let truncatedText = line;
-          while (
-            ctx.measureText(truncatedText + '...').width > maxWidth &&
-            truncatedText.length > 0
-          ) {
-            truncatedText = truncatedText.slice(0, -1);
-          }
           ctx.fillText(
-            truncatedText + '...',
+            truncateWithEllipsis(line, maxWidth, measure),
             node.x + 8,
             currentY + currentLineIndex * 18,
           );

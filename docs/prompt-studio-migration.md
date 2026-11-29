@@ -4,16 +4,18 @@
 
 | 项 | 值 |
 | --- | --- |
-| 上游仓库 | `D:\nodejs-dev\prompt-studio` |
-| **追踪 commit** | `a478a650c91adb3f96db4e224aa0d66b42eb9104` |
-| commit 时间 | 2026-10-09 17:53:51 +0800 |
-| commit 标题 | `perf: webdav restore modal` |
-| 上游 `src/` 文件数 | 79 |
-| 迁入后文件数 | 73（未迁移的死代码见第 8 节） |
+| 上游仓库 | `D:\Code\js-dev\prompt-studio` |
+| **追踪 commit** | `5ebab749591c35e7b4c1ec660ff2fc0ac2e098a4` |
+| commit 时间 | 2026-11-28 15:15:39 +0800 |
+| commit 标题 | `fix(canvas): 版本名按像素宽度截断，避免长名称溢出节点` |
+| 上游 `src/` 文件数 | 80 |
+| 迁入后文件数 | 74（未迁移的死代码见第 8 节） |
 | 首次迁移完成日期 | 2026-10-08 |
-| 最近一次增量同步 | 2026-10-09（commit `a478a65`） |
+| 最近一次增量同步 | 2026-11-29（commit `5ebab74`） |
 
 > 上游当时存在未提交改动：`AGENTS.md`（新增）、`pnpm-workspace.yaml`（未跟踪）。二者与运行时无关，未纳入。
+> 当前 HEAD 位于 `feat/vscode-extension` 分支，工作区另有未提交的 VSCode 扩展 WIP
+> （`src/extension/`、`src/shared/`、`src/webview/` 等均未跟踪），同样未纳入，见第 9.3 节。
 >
 > **后续增量迁移时，以本文件头部记录的 commit 为基线做 `git diff <commit>..HEAD -- src`，只处理 diff 涉及的文件。**
 
@@ -301,9 +303,37 @@ zh-CN / en-US / types 三处，本轮无需改动 i18n。
 验证：`bun run build` 通过且无新增警告；与上游构建产物做 CSS 选择器比对，
 294 个选择器中仍只有 2 个未命中（`.h-dynamic-screen` / `.min-h-dynamic-screen`），无新增缺失。
 
+### 9.3 第四次同步（commit `5ebab74`，2026-11-29）
+
+基线 `a478a65` 之后上游只有 1 个提交 `5ebab74`（`fix(canvas): 版本名按像素宽度截断`），
+2 个文件、35 增 18 删，纯前端，**后端无需改动**。
+
+| 文件 | 处理方式 |
+| --- | --- |
+| `src/services/canvasRenderer.ts` | 无本地改动（按「上游基线 + 导入路径改写 + 宿主 prettier」归一化比对，差异仅格式化）→ 直接取上游新版 + 路径改写 + 格式化 |
+| `src/utils/text.ts` | 新增文件 → 原样搬入（不含 `@/` 导入，无需改写路径），再跑宿主 prettier |
+
+改动内容：版本名与正文的截断从「按字符数 `substring(0, 20)`」改为「按 `ctx.measureText` 像素宽度」，
+抽出通用函数 `truncateWithEllipsis(text, maxWidth, measureWidth)`；`canvasRenderer.ts` 用 `measure()` 闭包
+统一取当前 `ctx.font` 下的宽度，版本名上限为 `node.width - 24`（左右各 12px 内边距）。
+
+未纳入的上游 WIP：当前 HEAD 在 `feat/vscode-extension` 分支，工作区还有未跟踪的
+`src/extension/`、`src/shared/`、`src/webview/`、`tests/e2e/webview-smoke.mjs` 等，
+属于 VSCode 扩展实验，未提交、与本页运行时无关。沿用本文件一贯做法（只跟已提交 commit），
+本轮不处理；若后续这些文件被提交且确需迁入，再单独评估。
+
+验证：
+
+- 归一化比对确认旧本地 `canvasRenderer.ts` 与上游 `a478a65` 无语义差异（差异全为 prettier 换行与尾逗号）
+- 迁入后 `git diff` 的 5 个 hunk 与上游 `a478a65..HEAD` 的 hunk 逐一对应，无漂移
+- `prettier --check` 通过（`.ts` 不在宿主 eslint 的 `**/*.{js,jsx}` 范围内，无需 eslint）
+- `bun run build` 通过，无新增警告；本轮无 CSS 改动，无需做选择器比对
+- 构建前发现 `node_modules` 缺 `@tailwindcss/container-queries`（`package.json` 已声明但 `bun.lock` 未收录），
+  用 `bun add --no-save @tailwindcss/container-queries@^0.1.1` 临时补齐，未改动任何跟踪文件
+
 ## 10. 后续增量迁移指引
 
-1. 在 `D:\nodejs-dev\prompt-studio` 执行 `git -P diff 63b63b4a..HEAD --stat -- src`，对比本文件记录的基线
+1. 在 `D:\Code\js-dev\prompt-studio` 执行 `git -P diff <本文件头部记录的 commit>..HEAD --stat -- src`，对比本文件记录的基线
 2. 只处理 diff 涉及的文件；若 diff 触碰下列文件，需要走后端/接入逻辑，而不是直接覆盖：
    - `src/db/schema.ts`（已删除，任何表结构变化要同步 `model/prompt_studio*.go` + `migrateDB`）
    - `src/store/projectStore.ts`、`src/store/versionStore.ts`（已改为 HTTP）
@@ -313,7 +343,7 @@ zh-CN / en-US / types 三处，本轮无需改动 i18n。
    - `src/services/webdavService.ts`（数据源已改为后端打包/恢复接口，见第5.1节）
    - `src/pages/Settings.tsx`（WebDAV 卡片的数据来源已改；`navigate` 已改为设置 hash）
    - `src/styles/tokens.js`、`src/styles/globals.css`（需同步 `web/tailwind.config.js` 与作用域处理）
-3. 其余纯 UI 文件（组件、hooks、canvas、diff、搜索、i18n）可直接覆盖同名文件，再跑一次下面的验证
+3. 其余纯 UI 文件（组件、hooks、canvas、diff、搜索、i18n）可直接覆盖同名文件；新增文件原样搬入并改写 `@/` 导入路径，再跑一次下面的验证
 4. 迁移完成后更新本文件头部的 commit 与日期
 
 ## 11. 验证方式
